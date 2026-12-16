@@ -70,9 +70,21 @@ fn check(hr: i32) -> io::Result<()> {
 /// Open a Windows pseudoconsole with a fresh cursor at the origin.
 /// Column and row counts must be between 1 and 32767 inclusive.
 pub fn open(size: PtySize) -> io::Result<(Master, Slave)> {
-    let dims = coord(size)?;
     let (input, writer) = pipe()?;
     let (reader, output) = pipe()?;
+    let (control, slave) = attach(size, input, output)?;
+    Ok((
+        Master {
+            reader: Arc::new(reader),
+            writer: Arc::new(writer),
+            control,
+        },
+        slave,
+    ))
+}
+
+pub(crate) fn attach(size: PtySize, input: File, output: File) -> io::Result<(Control, Slave)> {
+    let dims = coord(size)?;
     let mut handle = 0;
     // SAFETY: Conhost duplicates both synchronous handles during creation.
     // Flags zero avoids PSEUDOCONSOLE_INHERIT_CURSOR and its DSR handshake.
@@ -89,12 +101,7 @@ pub fn open(size: PtySize) -> io::Result<(Master, Slave)> {
         handle,
         size: Mutex::new(size),
     });
-    let master = Master {
-        reader: Arc::new(reader),
-        writer: Arc::new(writer),
-        console: Arc::downgrade(&console),
-    };
-    Ok((master, Slave(console)))
+    Ok((Control(Arc::downgrade(&console)), Slave(console)))
 }
 
 /// Windows host endpoint. Read output and write input on separate threads.
@@ -102,7 +109,7 @@ pub fn open(size: PtySize) -> io::Result<(Master, Slave)> {
 pub struct Master {
     reader: Arc<File>,
     writer: Arc<File>,
-    console: Weak<Console>,
+    control: Control,
 }
 
 impl Master {
@@ -111,18 +118,33 @@ impl Master {
         Ok(Self {
             reader: self.reader.clone(),
             writer: self.writer.clone(),
-            console: self.console.clone(),
+            control: self.control.clone(),
         })
     }
 
+    /// Set the terminal dimensions in cells. Pixel dimensions remain metadata.
+    pub fn resize(&self, size: PtySize) -> io::Result<()> {
+        self.control.resize(size)
+    }
+
+    /// The most recently requested size of a live pseudoconsole.
+    pub fn size(&self) -> io::Result<PtySize> {
+        self.control.size()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Control(Weak<Console>);
+
+impl Control {
     fn console(&self) -> io::Result<Arc<Console>> {
-        self.console
+        self.0
             .upgrade()
             .ok_or_else(|| io::ErrorKind::BrokenPipe.into())
     }
 
     /// Set the terminal dimensions in cells. Pixel dimensions remain metadata.
-    pub fn resize(&self, size: PtySize) -> io::Result<()> {
+    pub(crate) fn resize(&self, size: PtySize) -> io::Result<()> {
         let dims = coord(size)?;
         let console = self.console()?;
         let mut current = console.size.lock().unwrap_or_else(|e| e.into_inner());
@@ -133,7 +155,7 @@ impl Master {
     }
 
     /// The most recently requested size of a live pseudoconsole.
-    pub fn size(&self) -> io::Result<PtySize> {
+    pub(crate) fn size(&self) -> io::Result<PtySize> {
         Ok(*self
             .console()?
             .size

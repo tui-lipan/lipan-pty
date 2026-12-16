@@ -39,6 +39,14 @@ fn child_fixture() {
         io::stdin().read_line(&mut line).unwrap();
         println!("received-{}", line.trim());
         eprintln!("stderr-ok");
+    } else if mode == "tree" {
+        let mut grandchild = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "child_fixture", "--nocapture"])
+            .env("LIPAN_PTY_CHILD", "wait")
+            .spawn()
+            .unwrap();
+        println!("grandchild={}!", grandchild.id());
+        let _ = grandchild.wait();
     } else if mode == "wait" {
         std::thread::sleep(Duration::from_secs(60));
     } else if mode == "bulk" {
@@ -126,6 +134,44 @@ fn invalid_dimensions_and_failed_spawn() -> io::Result<()> {
         );
         let mut output = Vec::new();
         master.read_to_end(&mut output)?;
+        Ok(())
+    })
+}
+
+#[test]
+fn dropping_owner_terminates_nested_job_members() -> io::Result<()> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::{
+        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+    };
+    timed(|| {
+        let (mut master, slave) = open(PtySize::new(100, 30))?;
+        let owner = slave.spawn(fixture("tree")?)?;
+        let mut text = Vec::new();
+        let pid = loop {
+            let mut chunk = [0; 512];
+            let n = master.read(&mut chunk)?;
+            assert!(n > 0, "descendant did not start");
+            text.extend_from_slice(&chunk[..n]);
+            if let Some((_, tail)) = String::from_utf8_lossy(&text).split_once("grandchild=")
+                && let Some((number, _)) = tail.split_once('!')
+            {
+                break number.parse().unwrap();
+            }
+        };
+        // SAFETY: Take a wait-only handle to the fixture's descendant.
+        let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+        if handle.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: Successful OpenProcess returned a fresh owned handle.
+        let descendant = unsafe { OwnedHandle::from_raw_handle(handle) };
+        // SAFETY: The guard above owns the handle throughout both waits.
+        let wait = |ms| unsafe { WaitForSingleObject(descendant.as_raw_handle(), ms) };
+        assert_eq!(wait(0), WAIT_TIMEOUT);
+        drop(owner);
+        assert_eq!(wait(5000), WAIT_OBJECT_0);
         Ok(())
     })
 }

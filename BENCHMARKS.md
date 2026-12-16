@@ -1,8 +1,10 @@
 # Measuring terminal transport
 
-Run `cargo bench --bench pty` on an idle Unix machine. Each line is a
+Run `cargo bench --bench pty` on an idle host. Each line is a
 median of 11 batches after warmup. No interactive terminal is required.
 The benchmark launches local programs and checks their output and status.
+
+## Unix workloads
 
 | Operation | Work in each batch |
 |---|---|
@@ -35,3 +37,33 @@ Pair creation and shell startup showed the clearest difference. Scheduling,
 the shell, environment size, terminal line discipline and kernel version
 can affect the results. Treat the small differences in resize, interactive
 latency and throughput as machine-specific.
+
+## Windows workloads
+
+On Windows the same command times pseudoconsole creation and release,
+then a complete `cmd.exe /d /c echo hello` session including output drain
+and status verification. Each batch contains five independent sessions.
+On native Windows x86-64 with Rust 1.97.1 MSVC, creation and release
+took 7.00 ms per pair and the complete session took 32.27 ms. Windows
+shell startup and console teardown are distinct workloads from the
+Unix shell benchmark. Compare results on the same host and OS.
+
+## Concurrent lifecycle stress
+
+`scripts/check` also runs a separate stress binary. It launches four batches
+of eight simultaneous interactive shells, resizes each terminal, sends input,
+checks final output and exit status, then compares local descriptor or handle
+counts to the baseline after warmup. Windows permits a short grace period for
+ConPTY's closing thread. Increase the count only on a host with sufficient
+memory, process limits and open file limits.
+
+```sh
+LIPAN_PTY_CONCURRENCY=256 cargo test --release --test stress -- --ignored --nocapture
+```
+
+A Linux x86-64 run used 256 simultaneous sessions in each of four rounds
+and returned to four open descriptors each time. A Windows x86-64 MSVC
+run used eight simultaneous sessions in each round and returned to 84
+handles each time. The baseline depends on the test process and host.
+These tests detect resource growth between rounds. They do not measure
+throughput or peak process memory.

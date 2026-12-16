@@ -65,3 +65,10 @@ impl PtySize {
         }
     }
 }
+
+#[cfg(feature = "tokio")]
+#[cfg_attr(unix, path = "unix_async.rs")]
+#[cfg_attr(windows, path = "windows/async_io.rs")]
+mod async_io;
+#[cfg(feature = "tokio")]
+pub use async_io::{AsyncMaster, open_async};

@@ -4,7 +4,7 @@
 
 ## Verification
 
-<!-- Include Linux and macOS results when available. Identify unverified platforms. -->
+<!-- Include Linux, macOS and Windows results when available. Identify unverified platforms. -->
 
 - [ ] `scripts/check` passes.
 - [ ] Tests cover the affected contracts.

@@ -2,7 +2,8 @@
 
 A standalone Unix PTY and Windows ConPTY library. Keep the shared API usable
 through standard Rust I/O types. Isolate OS bindings to libc on Unix and
-windows-sys on Windows.
+windows-sys on Windows. The default build must remain independent of async runtimes.
+Keep Tokio opt-in and test both [async transports](tests/async.rs) with real child output.
 
 ## Working preferences
 
@@ -27,6 +28,7 @@ These are defaults. If one conflicts with the task, flag it and ask before depar
 
 - Identify affected behavior first. Reproduce regressions where practical and extend [session tests](tests/session.rs) for meaningful gaps.
 - Check descriptor ownership on Linux and macOS and ConPTY handle lifetime on Windows. CI runs all three systems on the minimum and stable Rust versions.
+- Read [stress tests](tests/stress.rs) before changing resource ownership.
 - Run `scripts/check` before committing. For one case run `cargo test --locked --test session failed_exec_does_not_leave_an_open_slave`.
 - Read [Contributing](CONTRIBUTING.md) for setup and [benchmark notes](BENCHMARKS.md) for performance work.
 - Before editing a file, read every `AGENTS.md` between the repository root and that file.

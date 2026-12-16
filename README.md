@@ -60,6 +60,33 @@ Drain output concurrently with bulk input to avoid blocking either pipe.
 `size()` returns the last requested size while the session is live.
 Windows applies cell dimensions and retains pixel dimensions as metadata.
 
+## Optional Tokio I/O
+
+Enable the `tokio` feature and use `open_async` inside a Tokio runtime with
+I/O enabled. The Unix master uses descriptor readiness. The Windows host
+uses overlapped local named pipes and leaves ConPTY's endpoints synchronous.
+No polling timer or blocking read worker is required.
+
+```rust
+use lipan_pty::{Command, PtySize, open_async};
+use tokio::io::AsyncReadExt;
+
+async fn capture(command: Command) -> std::io::Result<Vec<u8>> {
+    let (mut master, slave) = open_async(PtySize::new(80, 24)).await?;
+    let mut child = tokio::task::spawn_blocking(move || slave.spawn(command)).await??;
+    let mut output = Vec::new();
+    master.read_to_end(&mut output).await?;
+    let status = tokio::task::spawn_blocking(move || child.wait()).await??;
+    assert!(status.success());
+    Ok(output)
+}
+```
+
+For interactive programs, `tokio::io::split(master)` yields independent
+reader and writer halves. Dropping both halves releases the host endpoint.
+Process setup, waiting, resizing and dropping a running child remain synchronous.
+Use a blocking task for operations that may wait for an unresponsive process.
+
 ## Unix command with input
 
 ```rust
@@ -111,7 +138,7 @@ slave. Specify the executable directly unless you need a shell.
   Descendants are outside its ownership. Do not separately reap this
   process or configure the host to discard child exit statuses.
 
-## Unix implementation and measurements
+## Implementation and measurements
 
 The Linux path opens both endpoints close-on-exec and requests the slave
 directly from the master. Older kernels can fall back to opening its
@@ -119,8 +146,8 @@ device path. Other Unix systems use `openpty` and then set close-on-exec
 on each endpoint. Set close-on-exec on sensitive host descriptors when
 creating them, especially in applications that spawn from multiple threads.
 
-`cargo bench --bench pty` measures live terminal creation, resize, shell
-startup, request/reply latency and bulk reads. See
+`cargo bench --bench pty` measures live terminal creation and shell startup.
+On Unix it also measures resize, request/reply latency and bulk reads. See
 [the benchmark notes](BENCHMARKS.md) for methodology and sample results.
 
 ## License

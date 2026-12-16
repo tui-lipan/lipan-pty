@@ -1,22 +1,23 @@
 //! Real PTY benchmarks. Run with `cargo bench --bench pty` on an idle host.
 
+use std::io;
+fn median(mut sample: impl FnMut() -> io::Result<f64>) -> io::Result<f64> {
+    let _warmup = sample()?;
+    let mut results = [0.0; 11];
+    for result in &mut results {
+        *result = sample()?;
+    }
+    results.sort_by(f64::total_cmp);
+    Ok(results[results.len() / 2])
+}
+
 #[cfg(unix)]
 fn main() -> std::io::Result<()> {
     use lipan_pty::{PtySize, open};
     use std::hint::black_box;
-    use std::io::{self, Read, Write};
+    use std::io::{Read, Write};
     use std::process::Command;
     use std::time::Instant;
-
-    fn median(mut sample: impl FnMut() -> io::Result<f64>) -> io::Result<f64> {
-        let _warmup = sample()?;
-        let mut results = [0.0; 11];
-        for result in &mut results {
-            *result = sample()?;
-        }
-        results.sort_by(f64::total_cmp);
-        Ok(results[results.len() / 2])
-    }
 
     fn shell(script: &str) -> Command {
         let mut command = Command::new("/bin/sh");
@@ -104,7 +105,34 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-#[cfg(not(unix))]
-fn main() {
-    eprintln!("These PTY benchmarks require a Unix host.");
+#[cfg(windows)]
+fn main() -> io::Result<()> {
+    use lipan_pty::{Command, PtySize, open};
+    use std::{hint::black_box, io::Read, time::Instant};
+    let size = PtySize::new(80, 24);
+    let us = median(|| {
+        let start = Instant::now();
+        for _ in 0..5 {
+            black_box(open(size)?);
+        }
+        Ok(start.elapsed().as_secs_f64() * 1e6 / 5.0)
+    })?;
+    println!("Create and release ConPTY {us:9.2} us");
+
+    let us = median(|| {
+        let start = Instant::now();
+        for _ in 0..5 {
+            let (mut master, slave) = open(size)?;
+            let mut command = Command::new("cmd.exe");
+            command.args(["/d", "/c", "echo", "hello"]);
+            let mut child = slave.spawn(command)?;
+            let mut output = String::new();
+            master.read_to_string(&mut output)?;
+            assert!(output.contains("hello"));
+            assert!(child.wait()?.success());
+        }
+        Ok(start.elapsed().as_secs_f64() * 1e6 / 5.0)
+    })?;
+    println!("Open, spawn, drain, wait  {us:9.2} us");
+    Ok(())
 }
