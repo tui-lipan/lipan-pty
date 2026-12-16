@@ -1,5 +1,12 @@
 # Measuring terminal transport
 
+Read the [Linux comparison](#sample-linux-run) for median startup, resize,
+round-trip and throughput figures. The [Windows measurements](#windows-workloads)
+use ConPTY and a different shell. For descriptor or handle growth across
+many sessions, see [concurrent lifecycle stress](#concurrent-lifecycle-stress).
+
+## Run the local benchmark
+
 Run `cargo bench --bench pty` on an idle host. Each line is a
 median of 11 batches after warmup. No interactive terminal is required.
 The benchmark launches local programs and checks their output and status.

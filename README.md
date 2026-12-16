@@ -1,16 +1,33 @@
-# lipan-pty
+<h1 align="center">lipan-pty</h1>
 
-Run interactive programs on Unix and Windows with Rust 1.96 or later.
-The blocking API uses only standard Rust types and OS bindings. The Unix
-backend depends on libc. Windows uses windows-sys for ConPTY, available
-on Windows 10 version 1809 and later.
+<p align="center">
+  Run a shell or an interactive program from Rust on Unix and Windows.
+</p>
 
-```toml
-[dependencies]
-lipan-pty = "0.2"
-```
+<p align="center">
+  <a href="https://crates.io/crates/lipan-pty">crates.io</a>
+  ·
+  <a href="https://docs.rs/lipan-pty">API reference</a>
+  ·
+  <a href="#performance">Performance</a>
+  ·
+  <a href="https://github.com/tui-lipan/lipan-pty/actions/workflows/ci.yml">CI</a>
+  ·
+  <a href="#license">MIT or Apache-2.0</a>
+</p>
 
-## Portable API
+A shell, editor or coding agent can behave differently when its output goes
+to a pipe. Give it a pseudoterminal (PTY) and it can show prompts, use color
+and respond to resizes just as it would in a terminal window.
+
+Your application reads and writes bytes. lipan-pty creates the terminal,
+starts the child and manages its lifetime. If you need a screen of cells,
+pass the output to a terminal emulator.
+
+## Run your first command
+
+Run `cargo add lipan-pty` with Rust 1.96 or later. This example opens an
+80-column, 24-row terminal and runs a short command on Unix or Windows.
 
 ```rust
 use lipan_pty::{Command, PtySize, open};
@@ -18,10 +35,12 @@ use std::io::{self, Read};
 
 fn main() -> io::Result<()> {
     let (mut master, slave) = open(PtySize::new(80, 24))?;
+
     #[cfg(unix)]
     let mut command = Command::new("/bin/sh");
     #[cfg(unix)]
     command.args(["-c", "echo hello"]);
+
     #[cfg(windows)]
     let mut command = Command::new("cmd.exe");
     #[cfg(windows)]
@@ -32,67 +51,54 @@ fn main() -> io::Result<()> {
     master.read_to_string(&mut output)?;
     assert!(child.wait()?.success());
     assert!(output.contains("hello"));
+    print!("{output}");
     Ok(())
 }
 ```
 
-`lipan_pty::Command` reexports `std::process::Command` on Unix.
-Windows provides a builder with the shared program, argument, directory
-and environment methods. It resolves bare names using the child PATH
-and accepts explicit paths to native executables. Use an absolute path
-when clearing PATH. Arguments follow Windows C runtime quoting rules.
-Shell interpreters parse their own syntax. Pass trusted scripts only.
+The **master** stays in your application. The **slave** connects the child's
+input and output to the terminal. **Drain output before waiting for exit.**
+A child writing into a full terminal buffer can block until you read from it.
 
-### Lifecycle and shutdown
+## Performance
 
-Use `child.killer()` to signal the direct child while another thread
-waits for its exit. `kill_group()` also targets descendants in the original
-process group on Unix or the private job on Windows. On Unix, request
-group shutdown before reaping the leader. Jobs that create a new group
-or session are outside that group. Dropping a Unix child kills and reaps
-the direct child only. On Windows, dropping the owner terminates its job.
+Opening a terminal and running a shell were the clearest differences in this
+Linux x86-64 comparison. Resize and bulk transfer were close. Each adapter ran
+the same five workloads and checked the results.
 
-ConPTY starts at the origin with no cursor inheritance handshake. The
-child enters its job during process creation and receives terminal streams
-even when the parent runs under SSH or a redirected service. A dedicated
-waiter closes ConPTY on process exit while the caller drains final output.
-Drain output concurrently with bulk input to avoid blocking either pipe.
-`size()` returns the last requested size while the session is live.
-Windows applies cell dimensions and retains pixel dimensions as metadata.
+| Operation | lipan-pty 0.2.0 | portable-pty 0.9.0 |
+|---|---:|---:|
+| Open and release a terminal | **10.22 µs** | 12.08 µs |
+| Start a shell, wait and release | **747.39 µs** | 874.89 µs |
+| Send a line and read the reply | 8.73 µs | 9.31 µs |
+| Resize a terminal | 133.69 ns | 131.56 ns |
+| Read 2 MiB of output | 518.56 MiB/s | 518.74 MiB/s |
 
-## Optional Tokio I/O
+Lower times and higher throughput are better. The
+[benchmark guide](https://github.com/tui-lipan/lipan-pty/blob/main/BENCHMARKS.md) includes the alternating run order,
+output checks and a separate Windows ConPTY measurement.
 
-Enable the `tokio` feature and use `open_async` inside a Tokio runtime with
-I/O enabled. The Unix master uses descriptor readiness. The Windows host
-uses overlapped local named pipes and leaves ConPTY's endpoints synchronous.
-No polling timer or blocking read worker is required.
+## Keep a session interactive
 
-```rust
-use lipan_pty::{Command, PtySize, open_async};
-use tokio::io::AsyncReadExt;
+| When you want to… | Use |
+|---|---|
+| Send input | `master.write_all(bytes)` with `std::io::Write` |
+| Read available output | `master.read(&mut buffer)` with `std::io::Read` |
+| Read and write on separate threads | `master.try_clone()` and one dedicated reader |
+| Resize after a window change | `master.resize(PtySize::new(cols, rows))` |
+| Check whether the program exited | `child.try_wait()` |
+| Stop the child from another thread | `child.killer()` before moving the child to the waiting thread |
 
-async fn capture(command: Command) -> std::io::Result<Vec<u8>> {
-    let (mut master, slave) = open_async(PtySize::new(80, 24)).await?;
-    let mut child = tokio::task::spawn_blocking(move || slave.spawn(command)).await??;
-    let mut output = Vec::new();
-    master.read_to_end(&mut output).await?;
-    let status = tokio::task::spawn_blocking(move || child.wait()).await??;
-    assert!(status.success());
-    Ok(output)
-}
-```
+For a long-running program, keep reading while sending input. The output
+can contain escape sequences, incomplete UTF-8 characters and arbitrary
+bytes. Decode across reads, or forward the bytes unchanged. The first
+example uses `read_to_string` because its command prints text and exits.
 
-For interactive programs, `tokio::io::split(master)` yields independent
-reader and writer halves. Dropping both halves releases the host endpoint.
-Process setup, waiting, resizing and dropping a running child remain synchronous.
-Use a blocking task for operations that may wait for an unresponsive process.
-
-## Unix command with input
+### Send a line on Unix
 
 ```rust
-use lipan_pty::{PtySize, open};
+use lipan_pty::{Command, PtySize, open};
 use std::io::{self, Read, Write};
-use std::process::Command;
 
 fn main() -> io::Result<()> {
     let (mut master, slave) = open(PtySize::new(80, 24))?;
@@ -110,47 +116,69 @@ fn main() -> io::Result<()> {
 }
 ```
 
-Use `Command` to set the environment, directory and arguments. The command
-inherits the parent's environment by default. The child starts a new session
-with a controlling terminal and all three standard streams connected to the
-slave. Specify the executable directly unless you need a shell.
+Unix terminals normally echo input and translate newlines. Before spawning,
+call `slave.set_flow_control(false)?` if the program should receive Ctrl-S
+and Ctrl-Q.
 
-## Unix terminal controls
+## Optional Tokio I/O
 
-- Clone the master with `try_clone()` to read on one thread and write on
-  another. It implements `Read`, `Write`, `AsFd` and `AsRawFd`. Clones share
-  terminal settings and file status flags. Keep one reader per terminal.
-- Call `slave.set_flow_control(false)?` before spawning to let applications
-  receive Ctrl-S and Ctrl-Q. Terminal echo and newline translation are
-  enabled by the usual line discipline unless the child changes them.
-- Use `master.resize(size)?` when the window changes. Supply columns and
-  rows to `PtySize::new`, and optionally set the full window dimensions in
-  pixels. `master.size()?` reads the current dimensions from the kernel.
-- Drain output concurrently with the running child. A full buffer can
-  block the child, and an inherited slave can remain open in a descendant
-  after the direct child exits. Use the process status to observe exit
-  independently of output EOF. Reads map Linux's PTY hangup to EOF.
-- Obtain `child.killer()` before moving `child` to a waiting thread.
-  `hangup()` requests SIGHUP, which a program can ignore. `kill()` sends
-  SIGKILL. The handle can be cloned and becomes inert after reaping.
-- `Child::wait` and `Child::try_wait` return standard process exit statuses.
-  Dropping the owner kills and synchronously reaps a running direct child.
-  Descendants are outside its ownership. Do not separately reap this
-  process or configure the host to discard child exit statuses.
+The default API is blocking and needs no async runtime. For Tokio, enable
+the feature and add the I/O utilities to your application.
 
-## Implementation and measurements
+```sh
+cargo add lipan-pty --features tokio
+cargo add tokio --features rt,net,io-util
+```
 
-The Linux path opens both endpoints close-on-exec and requests the slave
-directly from the master. Older kernels can fall back to opening its
-device path. Other Unix systems use `openpty` and then set close-on-exec
-on each endpoint. Set close-on-exec on sensitive host descriptors when
-creating them, especially in applications that spawn from multiple threads.
+Run `open_async` inside a Tokio runtime with I/O enabled. This helper reads
+all bytes from a command that exits on its own.
 
-`cargo bench --bench pty` measures live terminal creation and shell startup.
-On Unix it also measures resize, request/reply latency and bulk reads. See
-[the benchmark notes](BENCHMARKS.md) for methodology and sample results.
+```rust
+use lipan_pty::{Command, PtySize, open_async};
+use tokio::io::AsyncReadExt;
+
+async fn capture(command: Command) -> std::io::Result<Vec<u8>> {
+    let (mut master, slave) = open_async(PtySize::new(80, 24)).await?;
+    let mut child = tokio::task::spawn_blocking(move || slave.spawn(command)).await??;
+    let mut output = Vec::new();
+    master.read_to_end(&mut output).await?;
+    let status = tokio::task::spawn_blocking(move || child.wait()).await??;
+    assert!(status.success());
+    Ok(output)
+}
+```
+
+For interactive programs, `tokio::io::split(master)` gives you a reader and
+a writer. Dropping both halves releases the host endpoint. Spawning, waiting,
+resizing and dropping a running child are synchronous. Move potentially
+blocking operations off the runtime's I/O thread.
+
+## Platforms and shutdown
+
+Unix uses `libc`. Windows uses `windows-sys` and requires **Windows 10 version
+1809 or later** for ConPTY. Use `Command` to set the program, arguments,
+directory and environment. Invoke an executable directly when possible.
+A shell interprets its own command syntax, so pass only trusted scripts.
+
+| Action | Unix | Windows |
+|---|---|---|
+| `child.kill()` | Stop the direct child | Stop the direct child |
+| `child.kill_group()` | Signal the original process group while the leader is still owned | Terminate the private job |
+| Drop the child owner | Kill and reap the direct child | Terminate its job |
+| `master.size()` | Read the current kernel size | Return the last requested size while the session is live |
+
+On Unix, request group shutdown before reaping the leader. A program that
+creates a new group or session can leave the original group. A descendant
+can also hold the slave open after the direct child exits. Observe the
+exit status and end of output independently.
+
+## Documentation
+
+- [Platform guide](https://github.com/tui-lipan/lipan-pty/blob/main/PLATFORMS.md) covers command lookup, handle ownership, I/O and shutdown.
+- [Benchmark guide](https://github.com/tui-lipan/lipan-pty/blob/main/BENCHMARKS.md) includes the comparison with portable-pty and concurrent session tests.
+- [Contributing](https://github.com/tui-lipan/lipan-pty/blob/main/CONTRIBUTING.md) explains how to run real terminal tests.
 
 ## License
 
-Available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE) at your
-option. See [Contributing](CONTRIBUTING.md) for development checks.
+Use lipan-pty under either the [MIT license](https://github.com/tui-lipan/lipan-pty/blob/main/LICENSE-MIT)
+or the [Apache License 2.0](https://github.com/tui-lipan/lipan-pty/blob/main/LICENSE-APACHE).
