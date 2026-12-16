@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="148" viewBox="0 0 640 148" role="img" aria-labelledby="title description" font-family="DejaVu Sans, sans-serif">
+  <title id="title">Start a shell, wait and release the terminal</title>
+  <desc id="description">A shell session took 747.39 microseconds with lipan-pty and 874.89 with portable-pty.</desc>
+  <rect x="0" y="0" width="640" height="148" rx="12" fill="#f1f5fa"/>
+  <text x="22" y="31" fill="#15243b" font-size="18" font-weight="700" text-anchor="start">Start a shell, wait and release the terminal</text>
+  <text x="22" y="54" fill="#40526c" font-size="15" font-weight="400" text-anchor="start">Microseconds per session on Linux, lower is faster</text>
+  <text x="22" y="82" fill="#15243b" font-size="16" font-weight="500" text-anchor="start">lipan-pty</text>
+  <rect x="236" y="69" width="247.74" height="15" rx="1" fill="#087966"/>
+  <text x="617" y="82" fill="#15243b" font-size="16" font-weight="700" text-anchor="end">747.39</text>
+  <text x="22" y="117" fill="#15243b" font-size="16" font-weight="500" text-anchor="start">portable-pty</text>
+  <rect x="236" y="104" width="290" height="15" rx="1" fill="#577298"/>
+  <text x="617" y="117" fill="#15243b" font-size="16" font-weight="700" text-anchor="end">874.89</text>
+  <rect x="235" y="62" width="1" height="62" rx="0" fill="#94a3b8"/>
+</svg>

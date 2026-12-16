@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="162" viewBox="0 0 640 162" role="img" aria-labelledby="title description" font-family="DejaVu Sans, sans-serif">
+  <title id="title">An interactive PTY session</title>
+  <desc id="description">After the application writes Rust and a newline to the master, the shell replies with Hello, Rust. The terminal may echo the input too.</desc>
+  <rect x="0" y="0" width="640" height="162" rx="14" fill="#101c30"/>
+  <text x="24" y="33" fill="#bfcee4" font-size="16" font-weight="700" text-anchor="start">Interactive shell</text>
+  <text x="616" y="33" fill="#bfcee4" font-size="16" font-weight="400" text-anchor="end">Unix</text>
+  <rect x="24" y="49" width="592" height="1" rx="0" fill="#394962"/>
+  <text x="26" y="86" fill="#bfcee4" font-size="17" font-weight="400" text-anchor="start">Input</text>
+  <text x="150" y="87" fill="#72efd2" font-size="22" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono, monospace">Rust</text>
+  <text x="221" y="86" fill="#bfcee4" font-size="16" font-weight="400" text-anchor="start">Enter</text>
+  <rect x="24" y="102" width="592" height="1" rx="0" fill="#2c3d53"/>
+  <text x="26" y="135" fill="#bfcee4" font-size="17" font-weight="400" text-anchor="start">Reply</text>
+  <text x="150" y="136" fill="#f5f8ff" font-size="22" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono, monospace">Hello, Rust</text>
+</svg>
