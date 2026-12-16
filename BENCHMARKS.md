@@ -14,24 +14,46 @@ The benchmark launches local programs and checks their output and status.
 | Round trip | Disable echo, wait for readiness, then send 256 `ping` lines and read each four-byte reply |
 | Bulk read | Drain 2 MiB of zeros from `dd` in 16 KiB buffers and check the total |
 
-## Sample Linux run
+## Reproduce the portable-pty comparison
 
-The following measurements used Rust 1.96.1, the release profile, Linux
-x86-64 on an Intel Core Ultra 5 338H and CPU affinity 0–1. They report the
-median of seven runs of each implementation, alternating which ran first.
-The comparison used a separate executable with portable-pty 0.9.0. It ran
-the same workloads using `native_pty_system().openpty`, `CommandBuilder`,
-`spawn_command`, `try_clone_reader` and `take_writer`. Both versions close
-the parent's slave after spawning. The comparison crate is external to
-the package and is not required by the benchmark.
+The [independent comparison package](benchmarks/Cargo.toml) uses this
+checkout of lipan-pty and portable-pty 0.9.0. It has a separate lockfile
+and is excluded from the published library. On Unix with `/bin/sh`,
+`stty` and `dd` available, run from the repository root
 
-| Operation | portable-pty 0.9.0 | lipan-pty 0.1.0 |
+```sh
+cargo build --locked --release --manifest-path benchmarks/Cargo.toml
+cargo run --locked --release --manifest-path benchmarks/Cargo.toml
+```
+
+For the Linux sample below, the second command was replaced by
+`taskset -c 0,1 benchmarks/target/release/pty-comparison`. Adjust the
+CPU list if your process runs on a restricted set of CPUs.
+
+Both adapters execute the [same five workloads](benchmarks/src/unix.rs).
+The portable adapter constructs its PTY system once. Shell timing includes
+command construction, terminal creation, spawn, wait and release. Both
+adapters release the parent's slave immediately after spawning. The
+request/reply loop starts after the same readiness marker. The bulk timer
+starts after spawning and ends at output EOF. The binary checks window
+sizes, every reply, total bytes drained and exit statuses.
+
+Each row reports the median of seven runs per implementation. The harness
+alternates which implementation runs first. Each run discards one warmup
+batch and takes the median of eleven timed batches.
+
+### Sample Linux run
+
+Linux x86-64 on an Intel Core Ultra 5 338H, Rust 1.96.1, release profile,
+CPU affinity 0–1. Lower timings are better. Higher throughput is better.
+
+| Operation | portable-pty 0.9.0 | lipan-pty 0.2.0 |
 |---|---:|---:|
-| Pair creation and release | 12.20 µs | 10.50 µs |
-| Resize | 131.97 ns | 132.72 ns |
-| Shell launch and wait | 865.17 µs | 711.40 µs |
-| Round trip | 8.19 µs | 7.84 µs |
-| Bulk read | 520.27 MiB/s | 532.79 MiB/s |
+| Pair creation and release | 12.08 µs | 10.22 µs |
+| Resize | 131.56 ns | 133.69 ns |
+| Shell launch and wait | 874.89 µs | 747.39 µs |
+| Round trip | 9.31 µs | 8.73 µs |
+| Bulk read | 518.74 MiB/s | 518.56 MiB/s |
 
 Pair creation and shell startup showed the clearest difference. Scheduling,
 the shell, environment size, terminal line discipline and kernel version
