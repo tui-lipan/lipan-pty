@@ -1,0 +1,32 @@
+# lipan-pty
+
+A standalone Unix PTY library. Keep the public API usable through standard
+Rust I/O and process types. The sole library dependency is libc.
+
+## Working preferences
+
+- Build the finished solution. Scope follows the contract, even for large changes.
+- Breaking changes are welcome unless a compatibility promise applies. Remove obsolete paths and include migration steps.
+- Improve related code you touch in a separate checkpoint.
+- Fix shared defects upstream. Keep PTY-specific policy here.
+- Commit each coherent, verified checkpoint with a conventional subject and DCO sign-off.
+- Document user-facing changes briefly in the same commit.
+
+These are defaults. If one conflicts with the task, flag it and ask before departing from it.
+
+## Protect the project
+
+- Use local fixtures and fresh terminal pairs. Never signal unrelated PIDs or change the developer's terminal settings. Use rozi for manual terminal work, never tmux.
+- Only async-signal-safe operations belong in the child setup hook. Keep allocation, logging and locks out of it.
+- Reaping and signalling a live PID must stay synchronized. Cover failed exec, concurrent exit and drop with real children.
+- Preserve unrelated edits and stage explicit paths. Use `cargo package --locked` for local verification. Publishing requires explicit authorization.
+
+## Verify the change
+
+- Identify affected behavior first. Reproduce regressions where practical and extend [session tests](tests/session.rs) for meaningful gaps.
+- Check Unix descriptor ownership on both Linux and macOS. CI runs both systems on the minimum and stable Rust versions.
+- Run `scripts/check` before committing. For one case run `cargo test --locked --test session failed_exec_does_not_leave_an_open_slave`.
+- Read [Contributing](CONTRIBUTING.md) for setup and [benchmark notes](BENCHMARKS.md) for performance work.
+- Before editing a file, read every `AGENTS.md` between the repository root and that file.
+- Update affected instructions, skills and references in the same commit as the change.
+- Report which checks ran, what they demonstrated and what remains unverified.

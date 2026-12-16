@@ -1,0 +1,21 @@
+[package]
+name = "lipan-pty"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+description = "Unix pseudoterminals with owned descriptors, resize and child lifecycle control"
+repository = "https://github.com/tui-lipan/lipan-pty"
+keywords = ["pty", "terminal", "unix", "process"]
+categories = ["os::unix-apis", "command-line-interface"]
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.182"
+
+[[bench]]
+name = "pty"
+harness = false
+
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]

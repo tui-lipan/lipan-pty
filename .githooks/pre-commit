@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+# Reject lockfiles that only work with local path overrides.
+# The root package is the only one with no registry source.
+
+git diff --cached --name-only --diff-filter=ACM | grep -qx 'Cargo.lock' || exit 0
+
+unsourced=$(
+    git show :Cargo.lock | awk '
+        function flush() {
+            if (name != "" && name !~ /^lipan-pty$/ && !sourced) print "  " name
+            name = ""; sourced = 0
+        }
+        /^\[\[package\]\]/ { flush(); next }
+        /^name = "/        { name = substr($0, 9, length($0) - 9) }
+        /^source = "/      { sourced = 1 }
+        END                { flush() }
+    '
+)
+
+[ -z "$unsourced" ] && exit 0
+
+cat >&2 <<EOF
+pre-commit: Cargo.lock has entries with no registry source:
+
+$unsourced
+
+Remove unintended path patches, regenerate Cargo.lock and stage it again.
+EOF
+exit 1

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+cargo fmt --all -- --check
+cargo build --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo test --locked --release
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
+cargo bench --locked --bench pty --no-run
+git diff --check
+git diff --cached --check
+
+# Keep the release free of framework dependencies, including indirect ones.
+tree=$(cargo tree --locked --edges normal,build --prefix none)
+if [[ $(printf '%s\n' "$tree" | tail -n +2 | cut -d' ' -f1) != libc ]]; then
+    printf 'Expected libc as the only dependency. Found\n%s\n' "$tree" >&2
+    exit 1
+fi
+
+if command -v cargo-deny >/dev/null; then
+    cargo deny --locked check licenses sources advisories bans
+else
+    echo "Install cargo-deny with cargo install cargo-deny --locked. CI runs this check separately." >&2
+fi

@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+# Some fixes are internal, so a missing documentation change only merits a reminder.
+
+subject=$(grep -v '^#' "$1" | sed -n '/./{p;q}')
+printf '%s\n' "$subject" | grep -Eq '^(feat|fix)(\([^)]*\))?!?: ' || exit 0
+
+staged=$(git diff --cached --name-only)
+[ -n "$staged" ] || exit 0
+printf '%s\n' "$staged" | grep -Eq '^(README\.md|BENCHMARKS\.md)' && exit 0
+
+cat >&2 <<'MSG'
+commit-msg: warning: this feat/fix commit has no user docs (README.md, BENCHMARKS.md).
+Document changes users or downstream consumers rely on in this commit.
+MSG
+exit 0
