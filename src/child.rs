@@ -3,7 +3,7 @@ use std::process::{self, ExitStatus};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 /// The owner of a PTY child. Dropping it kills and reaps a running child.
-/// This controls the direct child and does not enumerate its descendants.
+/// Use [Child::kill_group] to also stop descendants still in its process group.
 #[derive(Debug)]
 pub struct Child(Arc<Mutex<process::Child>>);
 
@@ -34,6 +34,12 @@ impl Child {
     /// Immediately stop the direct child. Call [Self::wait] to get its status.
     pub fn kill(&mut self) -> io::Result<()> {
         lock(&self.0).kill()
+    }
+
+    /// Immediately stop the session leader and processes still in its
+    /// original group. See [ChildKiller::kill_group] for limitations.
+    pub fn kill_group(&mut self) -> io::Result<()> {
+        self.killer().kill_group()
     }
 
     /// Reap an exited child, or return None if it is still running.
@@ -102,12 +108,32 @@ impl ChildKiller {
 
     /// Request a graceful exit with SIGHUP. Applications can ignore it.
     pub fn hangup(&self) -> io::Result<()> {
+        self.signal(libc::SIGHUP, false)
+    }
+
+    /// Stop the original process group while the leader is running.
+    /// This does not reach jobs that changed process groups or sessions.
+    /// After reaping the leader this is a no-op, to prevent signalling
+    /// unrelated processes if the numeric identifier has been recycled.
+    pub fn kill_group(&self) -> io::Result<()> {
+        self.signal(libc::SIGKILL, true)
+    }
+
+    fn signal(&self, signal: libc::c_int, group: bool) -> io::Result<()> {
         if let Some(child) = self.0.upgrade() {
             let mut child = lock(&child);
             if child.try_wait()?.is_none() {
-                // SAFETY: Holding the same lock as the reaper prevents PID
-                // reuse between the status check and the signal.
-                if unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGHUP) } < 0 {
+                let pid = child.id() as libc::pid_t;
+                // SAFETY: The signal and reaper share a lock. A setsid leader
+                // owns the initial group, so its PGID equals its reserved PID.
+                let rc = unsafe {
+                    if group {
+                        libc::killpg(pid, signal)
+                    } else {
+                        libc::kill(pid, signal)
+                    }
+                };
+                if rc < 0 {
                     return Err(io::Error::last_os_error());
                 }
             }

@@ -158,3 +158,23 @@ fn inherited_non_cloexec_descriptors_are_closed_at_exec() -> io::Result<()> {
     assert!(child.wait()?.success());
     Ok(())
 }
+
+#[test]
+fn kill_group_stops_a_descendant_holding_the_terminal() -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let (mut master, slave) = open(PtySize::new(80, 24))?;
+    let mut child = slave.spawn(shell("trap '' HUP; (printf R; exec sleep 10) & wait"))?;
+    master.read_exact(&mut [0])?;
+    let killer = child.killer();
+    child.kill_group()?;
+    assert_eq!(child.wait()?.signal(), Some(libc::SIGKILL));
+    let mut fd = libc::pollfd {
+        fd: master.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: One borrowed descriptor, a single output slot, no ownership transfer.
+    assert_eq!(unsafe { libc::poll(&mut fd, 1, 2000) }, 1);
+    assert_eq!(master.read(&mut [0])?, 0);
+    killer.kill_group()
+}

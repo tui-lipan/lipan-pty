@@ -1,18 +1,66 @@
 # lipan-pty
 
-Run an interactive program in a Unix pseudoterminal from Rust. A terminal
-emulator, SSH client or test harness can use the same blocking API. The only
-dependency is `libc`. There is no runtime, event loop or worker thread.
-
-Linux and macOS are the CI targets. Rust 1.96 or later is required. This
-crate exposes its API on Unix. It does not provide Windows ConPTY bindings.
+Run interactive programs on Unix and Windows with Rust 1.96 or later.
+The blocking API uses only standard Rust types and OS bindings. The Unix
+backend depends on libc. Windows uses windows-sys for ConPTY, available
+on Windows 10 version 1809 and later.
 
 ```toml
-[target.'cfg(unix)'.dependencies]
-lipan-pty = "0.1"
+[dependencies]
+lipan-pty = "0.2"
 ```
 
-## Run a command
+## Portable API
+
+```rust
+use lipan_pty::{Command, PtySize, open};
+use std::io::{self, Read};
+
+fn main() -> io::Result<()> {
+    let (mut master, slave) = open(PtySize::new(80, 24))?;
+    #[cfg(unix)]
+    let mut command = Command::new("/bin/sh");
+    #[cfg(unix)]
+    command.args(["-c", "echo hello"]);
+    #[cfg(windows)]
+    let mut command = Command::new("cmd.exe");
+    #[cfg(windows)]
+    command.args(["/d", "/c", "echo", "hello"]);
+
+    let mut child = slave.spawn(command)?;
+    let mut output = String::new();
+    master.read_to_string(&mut output)?;
+    assert!(child.wait()?.success());
+    assert!(output.contains("hello"));
+    Ok(())
+}
+```
+
+`lipan_pty::Command` reexports `std::process::Command` on Unix.
+Windows provides a builder with the shared program, argument, directory
+and environment methods. It resolves bare names using the child PATH
+and accepts explicit paths to native executables. Use an absolute path
+when clearing PATH. Arguments follow Windows C runtime quoting rules.
+Shell interpreters parse their own syntax. Pass trusted scripts only.
+
+### Lifecycle and shutdown
+
+Use `child.killer()` to signal the direct child while another thread
+waits for its exit. `kill_group()` also targets descendants in the original
+process group on Unix or the private job on Windows. On Unix, request
+group shutdown before reaping the leader. Jobs that create a new group
+or session are outside that group. Dropping a Unix child kills and reaps
+the direct child only. On Windows, dropping the owner terminates its job.
+
+ConPTY starts at the origin with no cursor inheritance handshake. The
+child enters its job during process creation and receives terminal streams
+even when the parent runs under SSH or a redirected service. A dedicated
+waiter closes ConPTY on process exit while the caller drains final output.
+Drain output concurrently with bulk input to avoid blocking either pipe.
+`size()` returns the last requested size while the session is live.
+Windows applies cell dimensions and retains pixel dimensions as metadata.
+
+## Unix command with input
 
 ```rust
 use lipan_pty::{PtySize, open};
@@ -40,7 +88,7 @@ inherits the parent's environment by default. The child starts a new session
 with a controlling terminal and all three standard streams connected to the
 slave. Specify the executable directly unless you need a shell.
 
-## Interactive programs
+## Unix terminal controls
 
 - Clone the master with `try_clone()` to read on one thread and write on
   another. It implements `Read`, `Write`, `AsFd` and `AsRawFd`. Clones share
@@ -63,7 +111,7 @@ slave. Specify the executable directly unless you need a shell.
   Descendants are outside its ownership. Do not separately reap this
   process or configure the host to discard child exit statuses.
 
-## Implementation and measurements
+## Unix implementation and measurements
 
 The Linux path opens both endpoints close-on-exec and requests the slave
 directly from the master. Older kernels can fall back to opening its

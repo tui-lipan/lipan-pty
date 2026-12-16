@@ -1,14 +1,14 @@
 [package]
 name = "lipan-pty"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.96"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
-description = "Unix pseudoterminals with owned descriptors, resize and child lifecycle control"
+description = "Unix PTYs and Windows ConPTY with resize and child lifecycle control"
 repository = "https://github.com/tui-lipan/lipan-pty"
-keywords = ["pty", "terminal", "unix", "process"]
-categories = ["os::unix-apis", "command-line-interface"]
+keywords = ["pty", "terminal", "unix", "conpty", "process"]
+categories = ["os::unix-apis", "os::windows-apis", "command-line-interface"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.182"
@@ -18,4 +18,15 @@ name = "pty"
 harness = false
 
 [package.metadata.docs.rs]
-targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

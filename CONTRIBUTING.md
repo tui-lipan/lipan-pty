@@ -1,8 +1,9 @@
 # Contributing to lipan-pty
 
 Install Rust 1.96 or later, rustfmt, Clippy and Git. The tests use real
-terminal pairs and the local Unix shell. Run them on Linux or macOS with
-access to pseudoterminals. They need no interactive terminal.
+terminal pairs. Run them on Linux, macOS or Windows 10 1809 or later
+with access to pseudoterminals. No interactive terminal is required.
+Use Git Bash on Windows.
 
 ```sh
 git config core.hooksPath .githooks

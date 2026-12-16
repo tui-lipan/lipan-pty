@@ -13,9 +13,9 @@ git diff --check
 git diff --cached --check
 
 # Keep the release free of framework dependencies, including indirect ones.
-tree=$(cargo tree --locked --edges normal,build --prefix none)
-if [[ $(printf '%s\n' "$tree" | tail -n +2 | cut -d' ' -f1) != libc ]]; then
-    printf 'Expected libc as the only dependency. Found\n%s\n' "$tree" >&2
+tree=$(cargo tree --locked --edges normal,build --target all --prefix none)
+if [[ $(printf '%s\n' "$tree" | tail -n +2 | cut -d' ' -f1 | sort -u) != $'libc\nwindows-link\nwindows-sys' ]]; then
+    printf 'Unexpected dependency tree\n%s\n' "$tree" >&2
     exit 1
 fi
 
