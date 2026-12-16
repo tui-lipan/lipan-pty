@@ -1,27 +1,6 @@
 #![cfg(any(unix, windows))]
 #![deny(missing_docs, unsafe_op_in_unsafe_fn)]
-//! Unix pseudoterminals and Windows ConPTY with portable child control.
-//!
-//! ```
-//! # #[cfg(unix)] {
-//! use lipan_pty::{PtySize, open};
-//! use std::{io::Read, process::Command};
-//!
-//! let (mut master, slave) = open(PtySize::new(80, 24))?;
-//! let mut command = Command::new("/bin/sh");
-//! command.args(["-c", "printf %s \"$TERM\""]).env("TERM", "xterm");
-//! let mut child = slave.spawn(command)?;
-//! let mut text = String::new();
-//! master.read_to_string(&mut text)?;
-//! assert_eq!(text, "xterm");
-//! assert!(child.wait()?.success());
-//! # }
-//! # Ok::<(), std::io::Error>(())
-//! ```
-//!
-//! Drain the master while a program is running. Waiting first can block
-//! indefinitely on a child trying to write to a full terminal buffer.
-//! Dropping the [Child] kills and reaps a still-running direct child.
+#![doc = include_str!("../README.md")]
 
 #[cfg(unix)]
 mod child;

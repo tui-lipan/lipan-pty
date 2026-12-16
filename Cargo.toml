@@ -1,10 +1,11 @@
 [package]
 name = "lipan-pty"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.96"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
+exclude = ["/docs/figures/"]
 description = "Unix PTYs and Windows ConPTY with resize and child lifecycle control"
 repository = "https://github.com/tui-lipan/lipan-pty"
 keywords = ["pty", "terminal", "unix", "conpty", "process"]
