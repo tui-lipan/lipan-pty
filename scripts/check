@@ -9,7 +9,7 @@ cargo test --locked
 cargo test --locked --release --all-features
 cargo test --locked --release --test stress -- --ignored
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --all-features --no-deps
-cargo bench --locked --bench pty --no-run
+cargo bench --locked --bench pty --bench latency --no-run
 git diff --check
 git diff --cached --check
 

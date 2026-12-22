@@ -2,8 +2,10 @@
 
 Read the [Linux comparison](#sample-linux-run) for median startup, resize,
 round-trip and throughput figures. The [Windows measurements](#windows-workloads)
-use ConPTY and a different shell. For descriptor or handle growth across
-many sessions, see [concurrent lifecycle stress](#concurrent-lifecycle-stress).
+use ConPTY and a different shell. For p95 figures with up to 256 sessions
+see [concurrent session latency](#concurrent-session-latency). For
+descriptor or handle growth across many sessions, see
+[concurrent lifecycle stress](#concurrent-lifecycle-stress).
 
 ## Run the local benchmark
 
@@ -76,6 +78,68 @@ On native Windows x86-64 with Rust 1.97.1 MSVC, creation and release
 took 7.00 ms per pair and the complete session took 32.27 ms. Windows
 shell startup and console teardown are distinct workloads from the
 Unix shell benchmark. Compare results on the same host and OS.
+
+## Concurrent session latency
+
+Run on an idle Linux or macOS host. The arguments are session counts from
+1 to 512. Without them the benchmark uses 1, 8 and 64.
+
+```sh
+cargo bench --bench latency -- 1 8 64 256
+```
+
+Each session has its own thread. A barrier starts every phase in all sessions
+at once, so the figures describe bursts, such as restoring a workspace or
+closing every terminal. The [session program](benches/latency.rs) is the
+benchmark binary itself, which avoids differences between shells.
+
+| Operation | Timed work |
+|---|---|
+| Open and spawn | `open` and `Slave::spawn` until both return |
+| Open to first output | The same start until the program's first bytes arrive |
+| Resize call | One `Master::resize` |
+| Resize to child output | The same start until the program receives SIGWINCH, reads the new size and its reply arrives |
+| Exit on request | Send a line, read to end of output, wait and close the master |
+| Kill and reap | `kill_group`, wait and close the master |
+
+Every level runs at least 4,096 sessions after two warmup rounds. Half exit
+on request and half are killed. The output lists the sample count, median,
+nearest-rank p95 and maximum. The benchmark checks each reported size and
+exit status. After every round it fails if the process still has a child or
+its descriptor count differs from the count after warmup.
+
+### Sample concurrent Linux run
+
+Linux 7.3.6 x86-64 on an AMD Ryzen 7 9700X with 16 logical CPUs, Rust 1.96.1,
+lipan-pty 0.2.1, no CPU affinity. Each cell shows median / p95 in
+microseconds, taking the middle value of three runs for each. Every run has
+4,096 samples per cell, or 2,048 for the two shutdown rows.
+
+| Operation | 1 session | 8 sessions | 64 sessions | 256 sessions |
+|---|---:|---:|---:|---:|
+| Open and spawn | 116 / 137 | 432 / 625 | 4,629 / 8,298 | 39,593 / 73,881 |
+| Open to first output | 254 / 283 | 565 / 761 | 4,732 / 8,412 | 39,645 / 73,882 |
+| Resize call | 0.67 / 1.15 | 1.24 / 2.12 | 1.61 / 14.3 | 1.80 / 42.7 |
+| Resize to child output | 7.71 / 9.16 | 10.2 / 15.9 | 15.1 / 46.0 | 16.9 / 114 |
+| Exit on request | 40.2 / 50.2 | 71.3 / 99.8 | 250 / 454 | 837 / 1,585 |
+| Kill and reap | 34.0 / 41.9 | 58.9 / 86.3 | 191 / 358 | 683 / 1,626 |
+
+All 49,152 measured children were reaped. The process had five open
+descriptors before and after every level.
+
+Startup dominates the tail. Simultaneous spawns from one process largely
+queue behind each other, so p95 grows with the size of the burst. This
+benchmark does not isolate the cause.
+
+At 256 sessions, p95 varied between runs from 10.2 to 49.8 µs for the resize
+call, 46.8 to 125 µs for resize to child output, and 1,268 to 2,079 µs for
+kill and reap. Treat those cells as approximate. Samples within a round share
+the same burst and are not independent.
+
+These figures cover Linux only. The benchmark compiles for macOS but has no
+measurements there. It does not support Windows, where ConPTY latency under
+concurrent load remains unmeasured. The sessions are otherwise idle, so
+the results do not cover resizing or closing terminals during heavy output.
 
 ## Concurrent lifecycle stress
 

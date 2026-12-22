@@ -186,7 +186,7 @@ exit status and end of output independently.
 
 - [Unix API](https://docs.rs/lipan-pty/latest/lipan_pty/) and [Windows API](https://docs.rs/lipan-pty/latest/x86_64-pc-windows-msvc/lipan_pty/) show the methods available on each platform.
 - [Platform guide](https://github.com/tui-lipan/lipan-pty/blob/main/PLATFORMS.md) covers command lookup, handle ownership, I/O and shutdown.
-- [Benchmark guide](https://github.com/tui-lipan/lipan-pty/blob/main/BENCHMARKS.md) includes the comparison with portable-pty and concurrent session tests.
+- [Benchmark guide](https://github.com/tui-lipan/lipan-pty/blob/main/BENCHMARKS.md) includes the comparison with portable-pty, concurrent session latency and lifecycle stress tests.
 - [Contributing](https://github.com/tui-lipan/lipan-pty/blob/main/CONTRIBUTING.md) explains how to run real terminal tests.
 
 ## License
