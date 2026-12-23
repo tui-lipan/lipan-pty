@@ -127,9 +127,12 @@ microseconds, taking the middle value of three runs for each. Every run has
 All 49,152 measured children were reaped. The process had five open
 descriptors before and after every level.
 
-Startup dominates the tail. Simultaneous spawns from one process largely
-queue behind each other, so p95 grows with the size of the burst. This
-benchmark does not isolate the cause.
+Startup dominates the tail. The timer starts when each worker calls `open`,
+so it excludes time waiting to launch. A [follow-up Linux measurement](https://github.com/tui-lipan/lipan-pty/issues/2#issuecomment-8001676465)
+timed the whole batch as well. With 16 shells launched in sequence and
+read independently, p95 time to the last shell's first output was 10.2 ms.
+At 256 simultaneous launches, most of the delay occurred before the child
+began terminal setup. A Unix socket control showed a similar delay.
 
 At 256 sessions, p95 varied between runs from 10.2 to 49.8 µs for the resize
 call, 46.8 to 125 µs for resize to child output, and 1,268 to 2,079 µs for
